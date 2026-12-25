@@ -141,7 +141,7 @@ Because business logic is being ported, the Mage-OS Minimal dev instance acts as
 **Week 1 (14 Dec to 20 Dec)**
 
 - [x] Claim identifiers: `@tessaro-commerce` npm scope, GitHub org, domain, trademark search.
-- [ ] Build the **porting inventory**: a list of every Mage-OS Minimal storefront capability and business rule you need, tagged `v1.0`, `later`, or `never`.
+- [x] Build the **porting inventory**: [porting-inventory.md](./porting-inventory.md) — every Mage-OS Minimal storefront capability and business rule, tagged `v1.0`, `later`, or `never`, with checkboxes for tracking.
 - [ ] Confirm the four working assumptions above and record them.
 - [ ] Write ADRs: event broker, sync transport (signed webhooks versus message queue), database per tile (PostgreSQL recommended), search engine, repo layout (monorepo), API style (REST with OpenAPI first).
 
