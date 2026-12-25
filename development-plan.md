@@ -1,27 +1,53 @@
 # Tessaro-Commerce: Actionable Development Plan
-## Magento as the Admin and Authoring System, NestJS Microservices as the Storefront Platform
+## Mage-OS Minimal as the Admin and Authoring System, NestJS Microservices as the Storefront Platform
 
-Magento 2 is used only as the **admin dashboard** where merchants configure products, categories, pricing, price rules, store configuration, CMS, and more. That data is **copied (synced) into the matching NestJS microservice**, and all storefront functionality and business logic is **ported into the NestJS microservices**. Magento's own storefront is not used.
+Mage-OS Minimal is used only as the **admin dashboard** where merchants configure products, categories, pricing, price rules, store configuration, CMS, and more. That data is **copied (synced) into the matching NestJS microservice**, and all storefront functionality and business logic is **ported into the NestJS microservices**. Mage-OS Minimal's own storefront is not used.
 
 ## Assumptions (adjust to your situation)
 
 - **Team:** 1 developer, about 15 to 20 focused hours per week. This is a large porting effort, so the plan is long. See the last section for team-based timelines.
 - **Start date:** Monday, 14 Dec 2026.
 - **Targets:** v0.1 alpha on 13 Jun 2027, v0.5 beta on 9 Jan 2028, v1.0 on 16 Apr 2028 (about 70 weeks).
-- **Magento version:** Magento 2.4.x with the admin dashboard in use and the Magento storefront disabled.
-- **Admin UI:** no custom admin is built. The Magento admin is the only back office.
+- **Back office:** Mage-OS Minimal 4.2.0 (pinned), using its admin dashboard only. See the setup section below.
+- **Admin UI:** no custom admin is built. The Mage-OS Minimal admin is the only back office.
 - **Decisions to confirm in phase 0 (my working assumptions):**
-  1. Orders and customers are **created in NestJS** and copied to Magento so the admin can see and fulfil them; fulfilment changes (invoice, shipment, tracking, cancel) made in Magento flow back to NestJS.
+  1. Orders and customers are **created in NestJS** and copied to Mage-OS Minimal so the admin can see and fulfil them; fulfilment changes (invoice, shipment, tracking, cancel) made in Mage-OS Minimal flow back to NestJS.
   2. v1.0 supports **simple and configurable products**; bundle, grouped, downloadable, gift cards, store credit, reward points, and B2B are deferred.
   3. v1.0 supports a defined set of **shipping methods** (flat rate, table rate, free shipping, one carrier adapter) and **payment methods** (one or two payment gateways plus cash on delivery).
   4. Cutover happens **per store or by traffic percentage**, not as one big switch.
 
 ---
 
+## Mage-OS Minimal Setup
+
+```
+composer create-project --repository-url=https://repo.mage-os.org/ mage-os/project-minimal-edition=4.2.0 mageos
+cd mageos
+composer require mage-os/module-catalog-inventory mage-os/module-offline-shipping \
+  mage-os/module-offline-payments mage-os/module-two-factor-auth
+bin/magento setup:install   # add your database, search engine, and admin options
+```
+
+| Added module | Why it is needed |
+|---|---|
+| `module-catalog-inventory` | Merchants set stock levels in the admin |
+| `module-offline-shipping` | Flat rate, table rate, and free shipping configuration |
+| `module-offline-payments` | Cash on delivery configuration |
+| `module-two-factor-auth` | Protects the admin login |
+
+- The minimal edition already includes catalog, catalog price rules, cart price rules, tax, CMS, checkout, sales, and web APIs.
+- Add `mage-os/module-amqp` only if the connector publishes to RabbitMQ.
+- Add `mage-os/inventory-metapackage` only when multi-source inventory is in scope.
+- GraphQL modules are not installed; sync uses the connector and web APIs.
+- Pin the version (4.2.0 here) and upgrade deliberately.
+- Mage-OS describes the minimal edition as experimental, so confirm it meets your needs in phase 0. The fallback is `mage-os/project-community-edition`.
+
+---
+
 ## Architecture in One Page
 
 ```
-   Merchants -> Magento Admin Dashboard  (authoring: products, categories, prices, rules,
+   Merchants -> Mage-OS Minimal Admin Dashboard  (authoring: products, categories, prices, rules,
                      |                     store config, CMS, tax, shipping config, stock)
                      |
         Tessaro_Connector (PHP module): bulk export + signed change events
@@ -42,8 +68,8 @@ Magento 2 is used only as the **admin dashboard** where merchants configure prod
               API Gateway / BFF  ->  Storefront, mobile, integrations
 
    Operational data (orders, customers, stock movements, coupon usage) flows back:
-   NestJS tiles -> Sync service -> Tessaro_Connector -> Magento (admin visibility, fulfilment)
-   Fulfilment status (invoice, shipment, tracking, cancel) flows: Magento -> NestJS Orders tile
+   NestJS tiles -> Sync service -> Tessaro_Connector -> Mage-OS Minimal (admin visibility, fulfilment)
+   Fulfilment status (invoice, shipment, tracking, cancel) flows: Mage-OS Minimal -> NestJS Orders tile
 ```
 
 Every tile has its own database and imports the shared `@tessaro-commerce/kernel`.
@@ -56,21 +82,21 @@ Every tile has its own database and imports the shared `@tessaro-commerce/kernel
 
 | Data | Authored in | Runtime owner | Sync direction |
 |---|---|---|---|
-| Websites, store groups, store views, system config | Magento admin | Config tile (replica) | Magento to NestJS |
-| Products, categories, attributes, media references, URL rewrites | Magento admin | Catalog tile (replica) | Magento to NestJS |
-| Base, special, and tier prices; customer group prices | Magento admin | Pricing tile (replica) | Magento to NestJS |
-| Catalog price rules | Magento admin | Pricing tile (replica plus rule engine) | Magento to NestJS |
-| Cart price rules and coupons | Magento admin | Promotions tile (replica plus rule engine) | Magento to NestJS (coupon usage counts back) |
-| Tax classes, rates, rules | Magento admin | Tax tile (replica plus calculator) | Magento to NestJS |
-| Shipping and payment method configuration | Magento admin | Shipping and Payment tiles (replica) | Magento to NestJS |
-| CMS pages, blocks, widgets | Magento admin | CMS tile (replica) | Magento to NestJS |
-| Customer groups | Magento admin | Customers tile (replica) | Magento to NestJS |
-| Stock levels set by merchants | Magento admin | Inventory tile (replica, then operational) | Magento to NestJS (initial and admin adjustments) |
-| Stock movements, reservations | NestJS | Inventory tile | NestJS to Magento |
-| Customers (registered accounts, addresses) | NestJS | Customers tile | NestJS to Magento |
+| Websites, store groups, store views, system config | Mage-OS Minimal admin | Config tile (replica) | Mage-OS Minimal to NestJS |
+| Products, categories, attributes, media references, URL rewrites | Mage-OS Minimal admin | Catalog tile (replica) | Mage-OS Minimal to NestJS |
+| Base, special, and tier prices; customer group prices | Mage-OS Minimal admin | Pricing tile (replica) | Mage-OS Minimal to NestJS |
+| Catalog price rules | Mage-OS Minimal admin | Pricing tile (replica plus rule engine) | Mage-OS Minimal to NestJS |
+| Cart price rules and coupons | Mage-OS Minimal admin | Promotions tile (replica plus rule engine) | Mage-OS Minimal to NestJS (coupon usage counts back) |
+| Tax classes, rates, rules | Mage-OS Minimal admin | Tax tile (replica plus calculator) | Mage-OS Minimal to NestJS |
+| Shipping and payment method configuration | Mage-OS Minimal admin | Shipping and Payment tiles (replica) | Mage-OS Minimal to NestJS |
+| CMS pages, blocks, widgets | Mage-OS Minimal admin | CMS tile (replica) | Mage-OS Minimal to NestJS |
+| Customer groups | Mage-OS Minimal admin | Customers tile (replica) | Mage-OS Minimal to NestJS |
+| Stock levels set by merchants | Mage-OS Minimal admin | Inventory tile (replica, then operational) | Mage-OS Minimal to NestJS (initial and admin adjustments) |
+| Stock movements, reservations | NestJS | Inventory tile | NestJS to Mage-OS Minimal |
+| Customers (registered accounts, addresses) | NestJS | Customers tile | NestJS to Mage-OS Minimal |
 | Carts and quotes | NestJS | Cart tile | Not synced (transient) |
-| Orders (placement, totals, payment state) | NestJS | Orders tile | NestJS to Magento |
-| Order fulfilment (invoice, shipment, tracking, cancel) | Magento admin | Orders tile (field-level) | Magento to NestJS |
+| Orders (placement, totals, payment state) | NestJS | Orders tile | NestJS to Mage-OS Minimal |
+| Order fulfilment (invoice, shipment, tracking, cancel) | Mage-OS Minimal admin | Orders tile (field-level) | Mage-OS Minimal to NestJS |
 
 **Sync mechanics**
 - **Initial load:** bulk export from the connector in batches, with progress and resume.
@@ -83,10 +109,10 @@ Every tile has its own database and imports the shared `@tessaro-commerce/kernel
 
 ## Parity Testing (Core Practice)
 
-Because business logic is being ported, the Magento dev instance acts as an **oracle**.
+Because business logic is being ported, the Mage-OS Minimal dev instance acts as an **oracle**.
 
 - A scenario generator builds combinations: product, quantity, customer group, store view, coupon, address, shipping method.
-- The same scenario runs in Magento and in the NestJS tiles; results are compared to the cent: final price, applied rules, discounts, tax, shipping, grand total.
+- The same scenario runs in Mage-OS Minimal and in the NestJS tiles; results are compared to the cent: final price, applied rules, discounts, tax, shipping, grand total.
 - Runs in CI (a fast subset) and nightly (the full set); a parity report is published.
 - Built starting in phase 2 and extended in every phase that ports logic. A phase is not done until its parity suite passes.
 
@@ -100,9 +126,9 @@ Because business logic is being ported, the Magento dev instance acts as an **or
 | 1. Foundation and sync | 28 Dec 2026 to 21 Feb 2027 | 8 | Kernel, event bus, connector v0.1, ingestion service, gateway skeleton |
 | 2. Config, Catalog, CMS, Search | 22 Feb 2027 to 18 Apr 2027 | 8 | Browsable, searchable catalog served from NestJS replicas |
 | 3. Extensibility | 19 Apr 2027 to 13 Jun 2027 | 8 | **v0.1 alpha:** plugins, preferences, hooks, webhooks, extension attributes |
-| 4. Pricing, promotions, tax | 14 Jun 2027 to 22 Aug 2027 | 10 | Prices, catalog rules, cart rules, and tax match Magento |
+| 4. Pricing, promotions, tax | 14 Jun 2027 to 22 Aug 2027 | 10 | Prices, catalog rules, cart rules, and tax match Mage-OS Minimal |
 | 5. Inventory, cart, shipping, payment, checkout | 23 Aug 2027 to 14 Nov 2027 | 12 | Checkout reaches an order-ready state with correct totals |
-| 6. Customers, orders, notifications, back-sync | 15 Nov 2027 to 9 Jan 2028 | 8 | **v0.5 beta:** full purchase flow with orders visible in Magento admin |
+| 6. Customers, orders, notifications, back-sync | 15 Nov 2027 to 9 Jan 2028 | 8 | **v0.5 beta:** full purchase flow with orders visible in Mage-OS Minimal admin |
 | 7. Jobs, parity, performance, security | 10 Jan 2028 to 5 Mar 2028 | 8 | Hardened, benchmarked, secure |
 | 8. Pilot, cutover, launch | 6 Mar 2028 to 16 Apr 2028 | 6 | **v1.0** on a real store |
 
@@ -112,17 +138,18 @@ Because business logic is being ported, the Magento dev instance acts as an **or
 
 **Week 1 (14 Dec to 20 Dec)**
 - [ ] Claim identifiers: `@tessaro-commerce` npm scope, GitHub org, domain, trademark search.
-- [ ] Build the **porting inventory**: a list of every Magento storefront capability and business rule you need, tagged `v1.0`, `later`, or `never`.
+- [ ] Build the **porting inventory**: a list of every Mage-OS Minimal storefront capability and business rule you need, tagged `v1.0`, `later`, or `never`.
 - [ ] Confirm the four working assumptions above and record them.
 - [ ] Write ADRs: event broker, sync transport (signed webhooks versus message queue), database per tile (PostgreSQL recommended), search engine, repo layout (monorepo), API style (REST with OpenAPI first).
 
 **Week 2 (21 Dec to 27 Dec)**
-- [ ] Monorepo: `packages/kernel`, `packages/contracts`, `apps/gateway`, `apps/tile-*`, `apps/sync`, `magento/Tessaro_Connector`.
+- [ ] Monorepo: `packages/kernel`, `packages/contracts`, `apps/gateway`, `apps/tile-*`, `apps/sync`, `mageos/Tessaro_Connector`.
 - [ ] CI pipeline and `docker-compose` (broker, Postgres, Redis, search engine).
-- [ ] Magento dev instance with sample data (the oracle) and an integration token.
+- [ ] Mage-OS Minimal dev instance with the added modules, sample data (the oracle), and an integration token.
+- [ ] Check that the minimal edition covers every `v1.0` item in the porting inventory; add modules or switch to the community edition if not.
 - [ ] Service template generator (`tessaro-commerce make:tile`).
 
-**Exit criteria:** scope list and ownership matrix signed off; a placeholder tile builds in CI and runs locally with Magento reachable.
+**Exit criteria:** scope list and ownership matrix signed off; a placeholder tile builds in CI and runs locally with Mage-OS Minimal reachable.
 
 ---
 
@@ -136,7 +163,7 @@ Because business logic is being ported, the Magento dev instance acts as an **or
 | 7 (8 Feb to 14 Feb) | Reconciliation skeleton and drift report; Auth service (API keys, JWT for customers, service tokens) | Drift detected and repaired for the first entity |
 | 8 (15 Feb to 21 Feb) | Gateway skeleton with routing, tracing, rate limiting; buffer | Request traced from gateway to a tile |
 
-**Exit criteria:** edit a store view in Magento admin and see the replica update; kill the sync service mid-import and resume without duplicates.
+**Exit criteria:** edit a store view in Mage-OS Minimal admin and see the replica update; kill the sync service mid-import and resume without duplicates.
 
 ---
 
@@ -148,9 +175,9 @@ Because business logic is being ported, the Magento dev instance acts as an **or
 | 2 to 4 (1 Mar to 21 Mar) | **Catalog tile:** simple and configurable products, categories, attributes, media references, URL rewrites, SearchCriteria, change events | Catalog APIs with OpenAPI docs |
 | 5 (22 Mar to 28 Mar) | **CMS tile:** pages, blocks, basic widgets, per store view content | CMS APIs |
 | 6 to 7 (29 Mar to 11 Apr) | **Search tile:** index built from catalog events, filters and facets, sorting, basic suggestions | Search endpoint |
-| 8 (12 Apr to 18 Apr) | Data parity tests (counts and field hashes against Magento), gateway composition; buffer | Parity report for catalog data |
+| 8 (12 Apr to 18 Apr) | Data parity tests (counts and field hashes against Mage-OS Minimal), gateway composition; buffer | Parity report for catalog data |
 
-**Exit criteria:** edit a product, category, or CMS page in Magento admin and see it on the NestJS APIs within seconds; catalog parity at 100 percent of in-scope fields.
+**Exit criteria:** edit a product, category, or CMS page in Mage-OS Minimal admin and see it on the NestJS APIs within seconds; catalog parity at 100 percent of in-scope fields.
 
 ---
 
@@ -175,7 +202,7 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 | Weeks | Work | Deliverable |
 |---|---|---|
 | 1 to 2 (14 Jun to 27 Jun) | **Pricing tile:** base price, special price (date ranges), tier price, customer group price, final price calculation, materialized price index | Final price API |
-| 3 to 5 (28 Jun to 18 Jul) | **Catalog price rule engine:** conditions, actions (percent, fixed, to-percent, to-fixed), date ranges, priority, "discard subsequent rules", website and customer group scoping; repricing jobs on rule or catalog change | Catalog rules match Magento |
+| 3 to 5 (28 Jun to 18 Jul) | **Catalog price rule engine:** conditions, actions (percent, fixed, to-percent, to-fixed), date ranges, priority, "discard subsequent rules", website and customer group scoping; repricing jobs on rule or catalog change | Catalog rules match Mage-OS Minimal |
 | 6 to 8 (19 Jul to 8 Aug) | **Promotions tile (cart price rules):** conditions on cart, items, and address; actions (percent, fixed amount, fixed per cart, buy X get Y, free shipping); coupons with usage limits and per-customer limits; rule priority and stop-processing | Cart rule evaluation API |
 | 9 to 10 (9 Aug to 22 Aug) | **Tax tile:** tax classes, rates (country, region, postcode), rules, tax calculation (inclusive and exclusive, based on shipping or billing address); extend the parity harness to price, promotions, and tax | Price, discount, and tax parity suite |
 
@@ -187,11 +214,11 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 
 | Weeks | Work | Deliverable |
 |---|---|---|
-| 1 to 2 (23 Aug to 5 Sep) | **Inventory tile:** stock items, salable quantity, reservations, backorder rules, stock sync from Magento admin | Reservation API |
+| 1 to 2 (23 Aug to 5 Sep) | **Inventory tile:** stock items, salable quantity, reservations, backorder rules, stock sync from Mage-OS Minimal admin | Reservation API |
 | 3 to 6 (6 Sep to 3 Oct) | **Cart tile:** quote, items, coupons, addresses, **totals collector pipeline** (subtotal, discount, shipping, tax, grand total; extensible via preferences and plugins), guest and customer cart merge | Cart API with correct totals |
 | 7 to 8 (4 Oct to 17 Oct) | **Shipping tile:** flat rate, table rate, free shipping, one carrier adapter, availability rules, replicated config | Shipping rates API |
 | 9 to 10 (18 Oct to 31 Oct) | **Payment tile:** payment adapter interface, one or two gateway adapters, cash on delivery, webhooks, idempotency | Payment authorize and capture flow |
-| 11 to 12 (1 Nov to 14 Nov) | **Checkout orchestration** up to an order-ready state; end-to-end tests; parity for totals and shipping; buffer | Checkout totals match Magento |
+| 11 to 12 (1 Nov to 14 Nov) | **Checkout orchestration** up to an order-ready state; end-to-end tests; parity for totals and shipping; buffer | Checkout totals match Mage-OS Minimal |
 
 ---
 
@@ -202,7 +229,7 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 | 1 to 2 (15 Nov to 28 Nov) | **Customers tile:** accounts, login, addresses, customer groups (replica); customer login and sessions | Customer APIs |
 | 3 to 5 (29 Nov to 19 Dec) | **Orders tile:** create order from checkout, per-store order numbering, state machine, payment capture, cancel and basic refund, saga with compensation, commit stock reservations | Place order end to end |
 | 6 (20 Dec to 26 Dec) | **Notifications tile:** order and account emails, templates per store view | Transactional emails |
-| 7 (27 Dec to 2 Jan) | **Back-sync:** orders, customers, stock movements, coupon usage to Magento; inbound fulfilment sync (invoice, shipment, tracking, cancel) from Magento to Orders | Order placed in NestJS appears in Magento admin; shipping it there updates NestJS |
+| 7 (27 Dec to 2 Jan) | **Back-sync:** orders, customers, stock movements, coupon usage to Mage-OS Minimal; inbound fulfilment sync (invoice, shipment, tracking, cancel) from Mage-OS Minimal to Orders | Order placed in NestJS appears in Mage-OS Minimal admin; shipping it there updates NestJS |
 | 8 (3 Jan to 9 Jan) | End-to-end purchase test suite; **v0.5 beta**; buffer | Automated browse, cart, checkout, order, fulfilment test |
 
 ---
@@ -214,10 +241,10 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 | 1 (10 Jan to 16 Jan) | **Jobs tile:** schedules, distributed locks; jobs for reindex, repricing, reconciliation, abandoned carts, cache warmup | Scheduled jobs running |
 | 2 to 3 (17 Jan to 30 Jan) | Parity and drift hardening: full nightly parity run, sync replay tooling, drift alerts | Parity report in CI |
 | 4 to 5 (31 Jan to 13 Feb) | Performance: load tests, caching (tag-based invalidation, gateway cache), query tuning, optional build-time DI compile | Published benchmarks |
-| 6 to 7 (14 Feb to 27 Feb) | Security review (service-to-service auth, secrets, payment data handling, webhook and hook signing, dependency audit); resilience tests (broker outage, tile failure, Magento admin unavailable) | Security checklist passed |
+| 6 to 7 (14 Feb to 27 Feb) | Security review (service-to-service auth, secrets, payment data handling, webhook and hook signing, dependency audit); resilience tests (broker outage, tile failure, Mage-OS Minimal admin unavailable) | Security checklist passed |
 | 8 (28 Feb to 5 Mar) | Buffer | |
 
-**Note:** the storefront keeps working when Magento is down, because tiles serve from their own replicas. Only admin edits and fulfilment sync pause and then catch up.
+**Note:** the storefront keeps working when Mage-OS Minimal is down, because tiles serve from their own replicas. Only admin edits and fulfilment sync pause and then catch up.
 
 ---
 
@@ -225,7 +252,7 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 
 | Weeks | Work | Deliverable |
 |---|---|---|
-| 1 to 2 (6 Mar to 19 Mar) | Pilot on staging with shadow traffic against the Magento storefront; compare results | Pilot findings fixed |
+| 1 to 2 (6 Mar to 19 Mar) | Pilot on staging with shadow traffic against the Mage-OS Minimal storefront; compare results | Pilot findings fixed |
 | 3 (20 Mar to 26 Mar) | Cutover plan and rehearsal: data migration of customers and orders, rollback plan, URL and SEO redirects | Rehearsed cutover runbook |
 | 4 to 5 (27 Mar to 9 Apr) | Documentation: getting started, connector install, sync operations guide, extension guides, API reference, example storefront | Docs site |
 | 6 (10 Apr to 16 Apr) | Gradual traffic cutover (percentage or per store), release, announcement | **v1.0** |
@@ -249,19 +276,20 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 | 27 Dec 2026 | End of phase 0 | Is the port scope realistic and agreed? |
 | 21 Feb 2027 | End of phase 1 | Is sync reliable (resume, replay, drift detection)? |
 | 13 Jun 2027 | End of phase 3 (alpha) | Is the extensibility layer worth continuing as designed? |
-| 22 Aug 2027 | End of phase 4 | Do price, promotion, and tax results match Magento to the cent? |
+| 22 Aug 2027 | End of phase 4 | Do price, promotion, and tax results match Mage-OS Minimal to the cent? |
 | 14 Nov 2027 | End of phase 5 | Are checkout totals and shipping correct and stable? |
-| 9 Jan 2028 | Beta | Do orders round-trip with Magento admin without conflicts? |
+| 9 Jan 2028 | Beta | Do orders round-trip with Mage-OS Minimal admin without conflicts? |
 
 | Risk | Response |
 |---|---|
-| Business logic drift from Magento (pricing, rules, tax) | Parity harness with Magento as oracle; zero-cent tolerance; run nightly |
+| Business logic drift from Mage-OS Minimal (pricing, rules, tax) | Parity harness with Mage-OS Minimal as oracle; zero-cent tolerance; run nightly |
 | Sync drift or lost events | Versioned upserts, reconciliation, replay, drift dashboard |
-| Order and fulfilment write conflicts | Field-level ownership; Magento owns fulfilment fields, NestJS owns placement and payment fields |
-| Scope explosion (every Magento feature) | Porting inventory with `v1.0` / `later` / `never`; defer product types and modules not needed |
+| Order and fulfilment write conflicts | Field-level ownership; Mage-OS Minimal owns fulfilment fields, NestJS owns placement and payment fields |
+| Scope explosion (every Mage-OS Minimal feature) | Porting inventory with `v1.0` / `later` / `never`; defer product types and modules not needed |
 | Tax and legal compliance by region (for example GST or VAT) | Define supported regions up front; verify with an accountant or compliance advisor before launch |
 | Payment security and compliance | Use hosted payment pages or tokenization; never store card data; security review in phase 7 |
 | Rule engine complexity (conditions, priorities, combinations) | Port the in-scope rule types first; grow the scenario matrix gradually |
+| Minimal edition is experimental or lacks a needed module | Verify in phase 0; pin the version; add modules via Composer; fall back to the community edition |
 | Solo, part-time slippage | Cut optional items (extra carriers or gateways, advanced search, CMS widgets) before moving dates |
 
 ---
@@ -270,7 +298,7 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 
 | Team | Approach | Approximate total |
 |---|---|---|
-| 2 developers | One on kernel, sync, extensibility; one on tiles; Magento connector shared | 11 to 13 months |
+| 2 developers | One on kernel, sync, extensibility; one on tiles; Mage-OS Minimal connector shared | 11 to 13 months |
 | 3 to 4 developers | Split: platform and sync, catalog and search, pricing and promotions, cart and orders; DevOps and QA shared | 7 to 8 months |
 | 5 or more developers | Add dedicated QA for the parity harness and a payments specialist | 5 to 6 months |
 
@@ -281,7 +309,7 @@ Built after Config and Catalog exist so it is tested on real tiles, and before P
 1. Register `@tessaro-commerce` on npm and the GitHub org.
 2. Build the porting inventory and tag each capability `v1.0`, `later`, or `never`.
 3. Confirm the four working assumptions (order ownership, product types, shipping and payment scope, cutover style).
-4. Stand up a Magento 2.4.x dev instance with sample data and an integration token.
+4. Stand up a Mage-OS Minimal dev instance with sample data and an integration token.
 5. Write the ADRs (broker, sync transport, database, search engine, repo layout).
 6. Create the monorepo, CI, and `docker-compose` stack.
 7. Build kernel logging, health checks, and correlation IDs.
