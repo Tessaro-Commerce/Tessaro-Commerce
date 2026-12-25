@@ -1,4 +1,5 @@
 # Tessaro-Commerce: Actionable Development Plan
+
 ## Mage-OS Minimal as the Admin and Authoring System, NestJS Microservices as the Storefront Platform
 
 Mage-OS Minimal is used only as the **admin dashboard** where merchants configure products, categories, pricing, price rules, store configuration, CMS, and more. That data is **copied (synced) into the matching NestJS microservice**, and all storefront functionality and business logic is **ported into the NestJS microservices**. Mage-OS Minimal's own storefront is not used.
@@ -99,6 +100,7 @@ Every tile has its own database and imports the shared `@tessaro-commerce/kernel
 | Order fulfilment (invoice, shipment, tracking, cancel) | Mage-OS Minimal admin | Orders tile (field-level) | Mage-OS Minimal to NestJS |
 
 **Sync mechanics**
+
 - **Initial load:** bulk export from the connector in batches, with progress and resume.
 - **Incremental updates:** signed change events with entity version or `updated_at`; idempotent, ordered per entity.
 - **Reconciliation:** scheduled checksum comparison to detect drift, plus a repair and replay command.
@@ -137,12 +139,14 @@ Because business logic is being ported, the Mage-OS Minimal dev instance acts as
 ## Phase 0: Decisions, Scope, and Setup (14 Dec to 27 Dec 2026, 2 weeks)
 
 **Week 1 (14 Dec to 20 Dec)**
-- [ ] Claim identifiers: `@tessaro-commerce` npm scope, GitHub org, domain, trademark search.
+
+- [x] Claim identifiers: `@tessaro-commerce` npm scope, GitHub org, domain, trademark search.
 - [ ] Build the **porting inventory**: a list of every Mage-OS Minimal storefront capability and business rule you need, tagged `v1.0`, `later`, or `never`.
 - [ ] Confirm the four working assumptions above and record them.
 - [ ] Write ADRs: event broker, sync transport (signed webhooks versus message queue), database per tile (PostgreSQL recommended), search engine, repo layout (monorepo), API style (REST with OpenAPI first).
 
 **Week 2 (21 Dec to 27 Dec)**
+
 - [ ] Monorepo: `packages/kernel`, `packages/contracts`, `apps/gateway`, `apps/tile-*`, `apps/sync`, `mageos/Tessaro_Connector`.
 - [ ] CI pipeline and `docker-compose` (broker, Postgres, Redis, search engine).
 - [ ] Mage-OS Minimal dev instance with the added modules, sample data (the oracle), and an integration token.
